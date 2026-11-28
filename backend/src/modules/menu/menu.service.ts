@@ -9,7 +9,7 @@ import { InjectModel } from "@nestjs/mongoose";
 import { Model, Types } from "mongoose";
 import { AuthenticatedRequest } from "../auth/auth.guard";
 import { UserRole } from "../auth/user.schema";
-import { Branch, BranchDocument } from "../branch/schemas/branch.schema";
+import { Branch, BranchDocument, BranchStatus } from "../branch/schemas/branch.schema";
 import { Category, CategoryDocument } from "./schemas/category.schema";
 import { MenuItem, MenuItemDocument } from "./schemas/menu-item.schema";
 import { CreateCategoryDto, CreateMenuItemDto } from "./menu.dto";
@@ -25,6 +25,49 @@ export class MenuService {
   async listCategories(restaurantId: string): Promise<CategoryDocument[]> {
     return this.categories.find({ restaurantId: new Types.ObjectId(restaurantId) })
       .sort({ displayOrder: 1, name: 1 }).exec();
+  }
+
+  async getPublicMenu(
+    restaurantId: string,
+  ): Promise<{ category: string; items: { name: string; price: string }[] }[]> {
+    if (!Types.ObjectId.isValid(restaurantId)) throw new BadRequestException("Invalid restaurantId");
+    const tenantId = new Types.ObjectId(restaurantId);
+    const activeBranches = await this.branches.find({
+      restaurantId: tenantId,
+      status: BranchStatus.ACTIVE,
+    }).select({ _id: 1 }).exec();
+    if (activeBranches.length === 0) return [];
+
+    const branchIds = activeBranches.map((branch) => branch._id);
+    const [categories, items] = await Promise.all([
+      this.categories.find({ restaurantId: tenantId }).sort({ displayOrder: 1, name: 1 }).exec(),
+      this.items.find({
+        restaurantId: tenantId,
+        branchId: { $in: branchIds },
+        isAvailable: true,
+      }).sort({ name: 1 }).exec(),
+    ]);
+    const categoryNames = new Map(categories.map((category) => [category._id.toString(), category.name]));
+    const grouped = new Map<string, { category: string; items: Map<string, { name: string; price: string }> }>();
+
+    for (const item of items) {
+      const categoryName = categoryNames.get(item.categoryId.toString()) ?? "Other";
+      const group = grouped.get(categoryName) ?? { category: categoryName, items: new Map() };
+      const price = (item.salePrice ?? item.price).toString();
+      group.items.set(`${item.name}:${price}`, { name: item.name, price });
+      grouped.set(categoryName, group);
+    }
+
+    const categoryOrder = new Map(categories.map((category, index) => [category.name, index]));
+    return [...grouped.values()]
+      .sort((a, b) =>
+        (categoryOrder.get(a.category) ?? Number.MAX_SAFE_INTEGER) -
+        (categoryOrder.get(b.category) ?? Number.MAX_SAFE_INTEGER),
+      )
+      .map(({ category, items: menuItems }) => ({
+        category,
+        items: [...menuItems.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      }));
   }
 
   async createCategory(restaurantId: string, dto: CreateCategoryDto): Promise<CategoryDocument> {

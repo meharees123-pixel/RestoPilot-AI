@@ -18,6 +18,6 @@ import { Order, OrderSchema } from "../order/order.schema";
   ],
   controllers: [CustomerController],
   providers: [CustomerService, RolesGuard, TenantContextGuard],
-  exports: [MongooseModule],
+  exports: [MongooseModule, CustomerService],
 })
 export class CustomerModule {}

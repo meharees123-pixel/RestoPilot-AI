@@ -8,6 +8,33 @@ export enum BranchStatus {
   INACTIVE = "inactive",
 }
 
+export enum Weekday {
+  MONDAY = "monday",
+  TUESDAY = "tuesday",
+  WEDNESDAY = "wednesday",
+  THURSDAY = "thursday",
+  FRIDAY = "friday",
+  SATURDAY = "saturday",
+  SUNDAY = "sunday",
+}
+
+@Schema({ _id: false })
+export class BranchOperatingHours {
+  @Prop({ required: true, enum: Weekday })
+  day!: Weekday;
+
+  @Prop({ required: true, default: false })
+  isClosed!: boolean;
+
+  @Prop({ match: /^([01]\d|2[0-3]):[0-5]\d$/ })
+  opensAt?: string;
+
+  @Prop({ match: /^([01]\d|2[0-3]):[0-5]\d$/ })
+  closesAt?: string;
+}
+
+export const BranchOperatingHoursSchema = SchemaFactory.createForClass(BranchOperatingHours);
+
 @Schema({ _id: false })
 export class GeoPoint {
   @Prop({ required: true, enum: ["Point"], default: "Point" })
@@ -45,6 +72,9 @@ export class Branch {
 
   @Prop({ trim: true })
   googleMapUrl?: string;
+
+  @Prop({ type: [BranchOperatingHoursSchema], default: [] })
+  openingHours!: BranchOperatingHours[];
 
   @Prop({ required: true, enum: BranchStatus, default: BranchStatus.ACTIVE })
   status!: BranchStatus;

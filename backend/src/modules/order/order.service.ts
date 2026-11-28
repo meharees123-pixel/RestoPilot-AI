@@ -150,6 +150,25 @@ export class OrderService {
     return updated;
   }
 
+  async findForWhatsappCustomer(
+    restaurantId: string,
+    customerPhone: string,
+    orderNumber: string,
+  ): Promise<OrderDocument | null> {
+    if (!Types.ObjectId.isValid(restaurantId)) return null;
+    const tenantId = new Types.ObjectId(restaurantId);
+    const customer = await this.customers.findOne({
+      restaurantId: tenantId,
+      whatsappNumber: customerPhone,
+    }).select({ _id: 1 }).exec();
+    if (!customer) return null;
+    return this.orders.findOne({
+      restaurantId: tenantId,
+      customerId: customer._id,
+      orderNumber: orderNumber.trim().toUpperCase(),
+    }).exec();
+  }
+
   private async nextOrderNumber(restaurantId: Types.ObjectId): Promise<string> {
     let counter;
     try {

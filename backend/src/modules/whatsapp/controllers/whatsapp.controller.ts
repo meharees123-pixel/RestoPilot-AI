@@ -76,7 +76,7 @@ export class WhatsappController {
   @Post()
   @HttpCode(200)
   @Header("Content-Type", "text/plain")
-  @ApiOperation({ summary: "Receive WhatsApp messages and send the welcome auto-reply" })
+  @ApiOperation({ summary: "Receive WhatsApp messages and process customer conversations" })
   @ApiHeader({
     name: "X-Hub-Signature-256",
     required: false,

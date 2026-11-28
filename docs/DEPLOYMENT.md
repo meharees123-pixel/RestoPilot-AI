@@ -42,7 +42,8 @@ deployment with TLS and authentication; do not use the unauthenticated local Com
    proxies `/api` to the API service; terminate TLS at a Google HTTPS load balancer with managed
    certificates or an independently maintained TLS reverse proxy.
 6. Run `npm run db:indexes` from the backend release job before rolling out the API. This migrates
-   the legacy users email index and creates the auth/audit/WhatsApp indexes. Run
+   the legacy users email index and creates the auth, audit, WhatsApp, conversation, message and
+   reservation indexes. Run
    `npm run seed:super-admin` and `npm run seed:owner` only for initial provisioning; remove
    bootstrap credentials afterward.
 7. Deploy stateless API replicas behind the load balancer. Monitor health, error rates, Mongo

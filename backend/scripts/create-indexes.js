@@ -18,9 +18,21 @@ const { OrderCounter, OrderCounterSchema } = require("../dist/src/modules/order/
 const { OtpChallenge, OtpChallengeSchema } = require("../dist/src/modules/auth/otp-challenge.schema");
 const { AccessAudit, AccessAuditSchema } = require("../dist/src/modules/audit/access-audit.schema");
 const {
-  WhatsappMessage,
-  WhatsappMessageSchema,
-} = require("../dist/src/modules/whatsapp/schemas/whatsapp-message.schema");
+  Conversation,
+  ConversationSchema,
+} = require("../dist/src/modules/conversation/schemas/conversation.schema");
+const {
+  ConversationMessage,
+  ConversationMessageSchema,
+} = require("../dist/src/modules/conversation/schemas/message.schema");
+const {
+  Reservation,
+  ReservationSchema,
+} = require("../dist/src/modules/reservation/reservation.schema");
+const {
+  KnowledgeDocument,
+  KnowledgeDocumentSchema,
+} = require("../dist/src/modules/knowledge/schemas/knowledge-document.schema");
 const definitions = [
   [Restaurant.name, RestaurantSchema],
   [User.name, UserSchema],
@@ -32,7 +44,10 @@ const definitions = [
   [OrderCounter.name, OrderCounterSchema],
   [OtpChallenge.name, OtpChallengeSchema],
   [AccessAudit.name, AccessAuditSchema],
-  [WhatsappMessage.name, WhatsappMessageSchema],
+  [Conversation.name, ConversationSchema],
+  [ConversationMessage.name, ConversationMessageSchema],
+  [Reservation.name, ReservationSchema],
+  [KnowledgeDocument.name, KnowledgeDocumentSchema],
 ];
 
 async function createIndexes() {

@@ -11,6 +11,7 @@ import { TenantModule } from "./modules/tenant/tenant.module";
 import { PlatformModule } from "./modules/platform/platform.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { WhatsappModule } from "./modules/whatsapp/whatsapp.module";
+import { ReservationModule } from "./modules/reservation/reservation.module";
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { WhatsappModule } from "./modules/whatsapp/whatsapp.module";
     PlatformModule,
     AuditModule,
     WhatsappModule,
+    ReservationModule,
   ],
 })
 export class AppModule {}

@@ -28,6 +28,9 @@ export class Customer {
 
   @Prop({ type: [String], default: [] })
   tags!: string[];
+
+  @Prop({ type: [String], default: [] })
+  preferences!: string[];
 }
 
 export const CustomerSchema = SchemaFactory.createForClass(Customer);

@@ -24,5 +24,6 @@ import { OrderCounter, OrderCounterSchema } from "./order-counter.schema";
   ],
   controllers: [OrderController],
   providers: [OrderService, RolesGuard, TenantContextGuard],
+  exports: [OrderService],
 })
 export class OrderModule {}

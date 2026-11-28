@@ -54,6 +54,8 @@ safe `user` profile; secret hashes are never returned.
 | Menu items | `/menu/items` |
 | Orders | `/orders` |
 | Customers | `/customers` |
+| Reservations | `/reservations` |
+| Restaurant knowledge base | `/knowledge-base` |
 
 Tenant endpoints require a bearer access token and a restaurant role. Restaurant scope is derived
 from signed token claims, never from a caller-supplied `restaurantId`. Branch managers are limited
@@ -64,12 +66,21 @@ API requests are recorded in the `access_audits` collection without request bodi
 |---|---|---|
 | GET, POST | `/branches` | List or create branches |
 | PATCH | `/branches/:id/status` | Activate/deactivate branch |
+| PATCH | `/branches/:id/hours` | Update a branch's weekly operating hours |
 | GET, POST | `/menu/categories` | List or create categories |
 | GET, POST | `/menu/items` | List or create branch menu items |
 | PATCH | `/menu/items/:id/availability` | Update item availability |
 | GET, POST | `/customers` | List or create customers |
 | GET, POST | `/orders` | List or create orders |
 | PATCH | `/orders/:id/status` | Advance/cancel order status |
+| GET, POST | `/reservations` | List or create reservations |
+| PATCH | `/reservations/:id/status` | Confirm, cancel or complete a reservation |
+| GET, POST | `/knowledge-base` | List or add restaurant FAQ/policy documents |
+| PATCH, DELETE | `/knowledge-base/:id` | Update or remove a tenant knowledge document |
+
+Reservation list and status updates are tenant-scoped; branch managers are limited to assigned
+branches. WhatsApp guests can request, view and cancel their own upcoming reservations through the
+conversation flow.
 
 Order totals are calculated from stored menu prices; callers cannot submit prices or totals.
 Availability, branch assignment and legal order-state transitions are checked server-side.
@@ -79,25 +90,35 @@ Availability, branch assignment and legal order-state transitions are checked se
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/webhooks/whatsapp` | Verify Meta subscription using `hub.verify_token` |
-| POST | `/webhooks/whatsapp` | Persist incoming messages and send a fixed text auto-reply |
+| POST | `/webhooks/whatsapp` | Persist, deduplicate and process incoming customer messages |
 | GET | `/webhooks/whatsapp/debug` | Return WhatsApp configuration readiness flags |
 | POST | `/webhooks/whatsapp/test` | Log a development-only test message |
 
 Configure Meta's callback URL as `https://<public-api-host>/api/v1/webhooks/whatsapp` and set
 its verification token to match `WHATSAPP_VERIFY_TOKEN`. In production, set `WHATSAPP_APP_SECRET`;
 POST requests are checked against Meta's `X-Hub-Signature-256` header using the original raw body.
-The POST handler stores each message once by its unique provider message ID, acknowledges
-status-only notifications, and replies to new text messages with `Welcome to RestoPilot AI 🚀`.
-Provider send failures are logged and recorded as `REPLY_FAILED` while the webhook is still
-acknowledged, preventing Meta retries from producing duplicate replies.
+The POST handler maps `phone_number_id` to an active restaurant, stores each message once by its
+unique provider message ID, and acknowledges status-only notifications. Text and interactive
+messages enter the GPT-5 assistant through the OpenAI Responses API. Its bounded function-call
+loop uses application services for menu, opening hours, restaurant knowledge, reservations, order
+tracking, contact details and explicitly requested customer preferences. The model never receives
+tenant IDs, customer phone numbers or database models as tool arguments. Configure `OPENAI_API_KEY`;
+`OPENAI_MODEL` is optional and defaults to `gpt-5`. Requests use `store: false`, a 30-second timeout
+and a bounded recent conversation history. MongoDB full-text search currently provides lexical,
+tenant-scoped FAQ retrieval; vector search is not enabled.
+Image, audio and document messages are stored with their provider metadata; voice transcription is
+not enabled yet. Outbound messages are persisted before sending and their delivery result is stored.
+Provider send failures are logged without causing duplicate replies.
 Detailed request bodies and message text are logged outside production by default; set
 `WHATSAPP_DEBUG_LOGGING=false` to suppress them. `WHATSAPP_DEBUG_BYPASS_SIGNATURE=true` is a
 local-only diagnostic switch and prevents startup in production. Set `WHATSAPP_WEBHOOK_URL` if
 startup diagnostics should display the public tunnel URL instead of localhost.
 
-Conversation, loyalty, campaigns, reservations and reporting endpoints in the architecture plan
-are not implemented yet. WhatsApp ordering and AI-driven message handling are also not connected;
-the current webhook only stores inbound events and sends the fixed acknowledgement above.
+Conversations and messages are stored in the `conversations` and `messages` collections. Reservations
+are stored in `reservations`; a WhatsApp reservation request creates a pending reservation at the
+first active branch unless a branch is supplied through the authenticated API.
+Knowledge documents are stored in `knowledge_documents`; only restaurant owners and managers can
+manage their own tenant's documents.
 
 ## Response
 

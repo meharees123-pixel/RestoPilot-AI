@@ -4,11 +4,18 @@ import { Model, Types } from "mongoose";
 import { AuthenticatedRequest } from "../auth/auth.guard";
 import { UserRole } from "../auth/user.schema";
 import { Branch, BranchDocument, BranchStatus } from "./schemas/branch.schema";
-import { CreateBranchDto } from "./branch.dto";
+import { CreateBranchDto, UpdateBranchHoursDto } from "./branch.dto";
 
 @Injectable()
 export class BranchService {
   constructor(@InjectModel(Branch.name) private readonly branches: Model<BranchDocument>) {}
+
+  listActiveForRestaurant(restaurantId: string): Promise<BranchDocument[]> {
+    return this.branches.find({
+      restaurantId: new Types.ObjectId(restaurantId),
+      status: BranchStatus.ACTIVE,
+    }).sort({ name: 1 }).exec();
+  }
 
   async list(user: AuthenticatedRequest["user"]): Promise<BranchDocument[]> {
     const filter: Record<string, unknown> = { restaurantId: new Types.ObjectId(user.restaurantId!) };
@@ -25,6 +32,7 @@ export class BranchService {
     if ((dto.latitude === undefined) !== (dto.longitude === undefined)) {
       throw new BadRequestException("latitude and longitude must be provided together");
     }
+    this.validateOperatingHours(dto.openingHours);
 
     const branch = new this.branches({
       ...dto,
@@ -59,5 +67,38 @@ export class BranchService {
     const branch = await this.branches.findOneAndUpdate(filter, { $set: { status } }, { new: true });
     if (!branch) throw new NotFoundException("Branch was not found");
     return branch;
+  }
+
+  async updateHours(
+    user: AuthenticatedRequest["user"],
+    id: string,
+    dto: UpdateBranchHoursDto,
+  ): Promise<BranchDocument> {
+    if (user.role === UserRole.BRANCH_MANAGER) {
+      throw new ForbiddenException("Branch managers cannot update operating hours");
+    }
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException("Invalid branch id");
+    this.validateOperatingHours(dto.openingHours);
+    const branch = await this.branches.findOneAndUpdate(
+      {
+        _id: new Types.ObjectId(id),
+        restaurantId: new Types.ObjectId(user.restaurantId!),
+      },
+      { $set: { openingHours: dto.openingHours } },
+      { new: true, runValidators: true },
+    ).exec();
+    if (!branch) throw new NotFoundException("Branch was not found");
+    return branch;
+  }
+
+  private validateOperatingHours(
+    hours: UpdateBranchHoursDto["openingHours"] | CreateBranchDto["openingHours"],
+  ): void {
+    if (!hours) return;
+    const days = new Set(hours.map((item) => item.day));
+    if (days.size !== hours.length) throw new BadRequestException("Each weekday can only appear once");
+    if (hours.some((item) => !item.isClosed && (!item.opensAt || !item.closesAt))) {
+      throw new BadRequestException("Open days require both opening and closing times");
+    }
   }
 }

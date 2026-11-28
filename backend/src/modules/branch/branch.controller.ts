@@ -6,7 +6,11 @@ import { RolesGuard } from "../../common/roles.guard";
 import { TenantContextGuard } from "../../common/tenant-context.guard";
 import { ParseObjectIdPipe } from "../../common/parse-object-id.pipe";
 import { UserRole } from "../auth/user.schema";
-import { CreateBranchDto, UpdateBranchStatusDto } from "./branch.dto";
+import {
+  CreateBranchDto,
+  UpdateBranchHoursDto,
+  UpdateBranchStatusDto,
+} from "./branch.dto";
 import { BranchService } from "./branch.service";
 
 @ApiTags("Branches")
@@ -36,5 +40,15 @@ export class BranchController {
     @Body() dto: UpdateBranchStatusDto,
   ) {
     return this.branches.updateStatus(request.user, id, dto.status);
+  }
+
+  @Patch(":id/hours")
+  @Roles(UserRole.RESTAURANT_OWNER, UserRole.RESTAURANT_MANAGER)
+  updateHours(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseObjectIdPipe) id: string,
+    @Body() dto: UpdateBranchHoursDto,
+  ) {
+    return this.branches.updateHours(request.user, id, dto);
   }
 }

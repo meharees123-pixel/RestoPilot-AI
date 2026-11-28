@@ -14,6 +14,6 @@ import { Branch, BranchSchema } from "./schemas/branch.schema";
   ],
   controllers: [BranchController],
   providers: [BranchService, RolesGuard, TenantContextGuard],
-  exports: [MongooseModule],
+  exports: [MongooseModule, BranchService],
 })
 export class BranchModule {}

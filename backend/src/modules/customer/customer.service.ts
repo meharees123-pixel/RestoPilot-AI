@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import { Model, Types } from "mongoose";
 import { AuthenticatedRequest } from "../auth/auth.guard";
@@ -40,5 +40,95 @@ export class CustomerService {
       }
       throw error;
     }
+  }
+
+  findByWhatsappNumber(
+    restaurantId: string,
+    whatsappNumber: string,
+  ): Promise<CustomerDocument | null> {
+    if (!Types.ObjectId.isValid(restaurantId)) return Promise.resolve(null);
+    return this.customers.findOne({
+      restaurantId: new Types.ObjectId(restaurantId),
+      whatsappNumber,
+    }).exec();
+  }
+
+  async addWhatsappPreference(
+    restaurantId: string,
+    whatsappNumber: string,
+    preference: string,
+  ): Promise<string[]> {
+    const normalized = preference.trim();
+    if (!normalized || normalized.length > 120) {
+      throw new BadRequestException("Preference must contain 1–120 characters");
+    }
+    if (!Types.ObjectId.isValid(restaurantId)) {
+      throw new BadRequestException("Invalid restaurantId");
+    }
+    const filter = { restaurantId: new Types.ObjectId(restaurantId), whatsappNumber };
+    if (/\b(allerg(y|ic)|medical|health|religion|politic|ethnic|racial|sexual|disabilit|diagnos|pregnan)\b/i.test(normalized)) {
+      throw new BadRequestException("Sensitive personal information cannot be saved as a preference");
+    }
+    const existing = await this.customers.findOne(filter).select({ preferences: 1 }).exec();
+    if (
+      existing &&
+      existing.preferences.length >= 20 &&
+      !existing.preferences.includes(normalized)
+    ) {
+      throw new BadRequestException("A customer can save up to 20 preferences");
+    }
+    let customer: CustomerDocument | null;
+    try {
+      customer = await this.customers.findOneAndUpdate(
+        filter,
+        {
+          $setOnInsert: { restaurantId: filter.restaurantId, whatsappNumber },
+          $addToSet: { preferences: normalized },
+        },
+        { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true },
+      ).exec();
+    } catch (error) {
+      if (!this.isDuplicateKeyError(error)) throw error;
+      customer = await this.customers.findOneAndUpdate(
+        filter,
+        { $addToSet: { preferences: normalized } },
+        { new: true },
+      ).exec();
+    }
+    if (!customer) throw new Error("Customer preference could not be saved");
+    return customer.preferences;
+  }
+
+  async removeWhatsappPreference(
+    restaurantId: string,
+    whatsappNumber: string,
+    preference: string,
+  ): Promise<string[]> {
+    if (!Types.ObjectId.isValid(restaurantId)) {
+      throw new BadRequestException("Invalid restaurantId");
+    }
+    const customer = await this.customers.findOneAndUpdate(
+      { restaurantId: new Types.ObjectId(restaurantId), whatsappNumber },
+      { $pull: { preferences: preference.trim() } },
+      { new: true },
+    ).exec();
+    return customer?.preferences ?? [];
+  }
+
+  async clearWhatsappPreferences(
+    restaurantId: string,
+    whatsappNumber: string,
+  ): Promise<void> {
+    if (!Types.ObjectId.isValid(restaurantId)) {
+      throw new BadRequestException("Invalid restaurantId");
+    }
+    await this.customers.updateOne(
+      { restaurantId: new Types.ObjectId(restaurantId), whatsappNumber },
+      { $set: { preferences: [] } },
+    ).exec();
+  }
+
+  private isDuplicateKeyError(error: unknown): error is { code: number } {
+    return typeof error === "object" && error !== null && "code" in error && error.code === 11000;
   }
 }

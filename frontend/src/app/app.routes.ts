@@ -17,6 +17,14 @@ export const routes: Routes = [
       import('./features/landing/landing.component').then((module) => module.LandingComponent),
   },
   {
+    path: 'privacy',
+    title: 'Privacy Policy - RestoPilot AI',
+    loadComponent: () =>
+      import('./features/privacy/privacy-policy.component').then(
+        (module) => module.PrivacyPolicyComponent,
+      ),
+  },
+  {
     path: 'login',
     loadComponent: () => import('./features/auth/login.component').then((module) => module.LoginComponent),
   },

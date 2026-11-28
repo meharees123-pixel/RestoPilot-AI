@@ -7,6 +7,7 @@ import {
   MaxLength,
   MinLength,
 } from "class-validator";
+import { ConversationMessageType } from "../../conversation/schemas/message.schema";
 
 export class WhatsappWebhookDto {
   @IsString()
@@ -30,7 +31,9 @@ export interface ExtractedWhatsappMessage {
   messageId: string;
   fromPhone: string;
   timestamp: Date;
-  messageType: string;
+  messageType: ConversationMessageType;
   messageText?: string;
-  phoneNumberId?: string;
+  phoneNumberId: string;
+  customerName?: string;
+  metadata: Record<string, unknown>;
 }

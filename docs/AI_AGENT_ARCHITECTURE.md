@@ -2,10 +2,11 @@
 
 ## Status and scope
 
-This is the target architecture. The current repository has authenticated tenant-scoped
-branch/menu/customer/order APIs and a small Angular shell. It does **not** yet have WhatsApp
-webhooks, an LLM provider, agent orchestration, BullMQ workers, RAG, voice transcription,
-reservations, proactive insights, or agent audit persistence.
+This document describes the target architecture and the current implementation boundary. The
+repository has authenticated tenant-scoped restaurant APIs, WhatsApp Cloud API webhooks, persisted
+conversations/messages, a GPT-5 customer assistant with strict function tools, MongoDB full-text
+knowledge retrieval, bounded conversation history and reservation workflows. BullMQ workers, voice
+transcription, proactive insights and agent audit persistence remain future work.
 
 The MVP should validate one restaurant's real workflow before adding autonomous marketing or
 analytics:
@@ -77,18 +78,20 @@ write tools.
 10. On timeout, policy failure, provider failure or unsupported intent, return a safe handoff or
     clarification; never report an unexecuted action as successful.
 
-Use an `AgentProvider` port with OpenAI GPT-5 and Gemini 2.x adapters behind it. Provider selection,
-timeouts and model names are configuration, not business logic. Provider responses are untrusted
-input and must be schema-validated. The provider may suggest a tool; the application authorizes and
-executes it.
+The current provider uses the OpenAI Responses API. Set `OPENAI_API_KEY` and optionally
+`OPENAI_MODEL` (defaults to `gpt-5`) in the runtime environment. Requests have a 30-second timeout,
+an 800-token response limit, and `store: false`. Provider output is untrusted; only the declared
+strict function schemas are accepted and the application executes tools through services. Gemini
+support and provider selection remain future work.
 
 ## Agents
 
 ### Customer Agent — MVP
 
-Read tools: menu/category search, branch lookup, order status and reservation availability.
-Write tools: create an order and create/update/cancel a reservation after collecting required
-fields and obtaining any required customer confirmation.
+Current customer tools: read menu and opening hours, retrieve restaurant FAQs, inspect this
+customer's preferences and order/reservation status, save/remove an explicitly requested
+preference, and create/cancel a reservation. Order creation, reservation availability checks and
+reservation updates are not currently exposed to the assistant.
 
 It uses the verified customer identity/phone, restaurant policies and branch context. It cannot
 change prices, availability, campaigns or staff data.
@@ -192,29 +195,31 @@ raw audio longer than required.
 
 ## Knowledge base and RAG
 
-Ingestion sources: menus, branch details, opening hours, FAQs, policies, offers and approved
-business rules. Normalize, chunk, version and embed documents asynchronously. Preserve source ID,
-document version, branch scope, language and update timestamp.
+Ingestion sources: FAQs, policies, offers and approved business rules. The current admin API
+supports tenant-scoped create, list, update and delete operations for knowledge documents. MongoDB
+full-text search retrieves up to five active documents for a tenant and passes bounded excerpts to
+the assistant. It is lexical retrieval, not embedding/vector search; menu and opening-hour data
+continue to come from their business services.
 
-Every query must include `restaurantId`; branch-specific requests must include the resolved
-`branchId` filter. Enforce these filters inside the repository, not in prompt text. Reject chunks
-whose tenant or branch metadata does not match the request. Return citations and use a confidence
-threshold; do not invent policy details from model priors.
+Every query includes `restaurantId` and active status in the service query. Search results include
+the document title/source for grounding. Branch-specific knowledge scopes, embeddings, vector
+search and confidence thresholds are not implemented yet; do not treat this lexical MVP as
+semantic retrieval.
 
-Use MongoDB Atlas Vector Search or an explicitly selected vector store. Keep lexical fallback
-tenant-scoped. Re-indexing is idempotent and removes superseded chunks only within the same tenant.
+The schema creates a tenant-prefixed text index. Production deployments should run
+`npm run db:indexes` after building to create MongoDB indexes. Atlas Vector Search can be added
+later without changing the assistant's service-only tool boundary.
 
 ## Long-term memory
 
-Do not replay entire conversations as memory. Store compact, structured, attributable facts:
-favorite products, dietary preferences, usual spend band, preferred branch and ordering habits.
-Each fact includes `restaurantId`, `customerId`, provenance, confidence, last confirmed time and
-optional expiry. Distinguish customer-provided facts from inferred facts; inferred facts require
-confidence thresholds and must not be used for sensitive decisions.
+The current conversational memory replays at most 12 recent text messages for the tenant/phone
+conversation, capped per message; failed outbound messages are excluded. Structured customer
+preferences are stored on the tenant-scoped customer record and are only added/removed when the
+customer explicitly requests it. Preference values are bounded to 120 characters.
 
-Memory reads/writes use a tenant-scoped repository. Support correction, deletion and retention
-controls. Memory supplements, but never overrides, current customer instructions or restaurant
-policies.
+This is not a long-term preference-provenance system: inferred preferences, expiry and automated
+retention are not implemented. Memory supplements but never overrides current customer instructions
+or restaurant policies.
 
 ## Reservations
 
@@ -265,7 +270,13 @@ the product's privacy obligations.
 
 ## Current implementation boundary
 
-Current code does not yet implement any AI provider, orchestrator, specialist agent, WhatsApp
-adapter, BullMQ integration, voice transcription, RAG, memory, audit collection, proactive events
-or reservation module. Existing `MenuService` and `OrderService` are application-level services that
-can be wrapped by tools; their HTTP APIs are not themselves an agentic AI system.
+`AgentOrchestratorService` calls GPT-5 through the Responses API and runs a bounded function-call
+loop. Its `AgentToolsService` invokes `MenuService`, `CustomerService`, `BranchService`,
+`OrderService`, `ReservationService`, `TenantService`, `KnowledgeService` and
+`ConversationService`; the model receives no tenant ID, customer phone, Mongoose model or raw query.
+WhatsApp `phone_number_id` is resolved to an active restaurant before processing. Inbound and
+outbound messages remain tenant-scoped and persisted. Audio payloads are not transcribed.
+Reservations created through the assistant are pending requests at an active branch; availability
+and table-capacity allocation are not implemented. OpenAI requests are not stored by the API, but
+conversation messages and customer preferences are retained according to the application's
+database retention practices.

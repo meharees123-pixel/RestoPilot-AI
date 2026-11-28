@@ -20,6 +20,6 @@ import { MenuService } from "./menu.service";
   ],
   controllers: [MenuController],
   providers: [MenuService, RolesGuard, TenantContextGuard],
-  exports: [MongooseModule],
+  exports: [MongooseModule, MenuService],
 })
 export class MenuModule {}
